@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DeepSeek Chat</title>
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --sidebar: #fbfbfc;
+    --panel: #fff;
+    --line: #e8e9ee;
+    --text: #1b1e23;
+    --muted: #717784;
+    --accent: #10a37f;
+    --accent-dark: #0c8a6b;
+    --user-bubble: #e9efff;
+    --shadow: 0 8px 30px rgba(20, 24, 40, .06);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; display: flex;
+    font: 14px/1.65 -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    color: var(--text);
+    background: radial-gradient(1200px 600px at 50% -10%, #eefaf6 0%, var(--bg) 45%);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ---------------- 侧边栏 ---------------- */
+  #sidebar {
+    width: 272px; flex: none; display: flex; flex-direction: column;
+    background: var(--sidebar); border-right: 1px solid var(--line);
+  }
+  #sidebar header { padding: 16px 14px 12px; border-bottom: 1px solid var(--line); }
+  .brand {
+    display: flex; align-items: center; gap: 9px;
+    font-size: 15px; font-weight: 700; letter-spacing: .2px; margin-bottom: 14px;
+  }
+  .brand .logo {
+    width: 26px; height: 26px; border-radius: 8px; flex: none;
+    display: grid; place-items: center; color: #fff; font-size: 13px;
+    background: linear-gradient(135deg, #14b893, #0c8a6b);
+    box-shadow: 0 4px 10px rgba(16, 163, 127, .25);
+  }
+  .actions { display: flex; gap: 8px; }
+  #newBtn {
+    flex: 1; padding: 9px 12px; border: 0; border-radius: 10px;
+    background: var(--accent); color: #fff; font-size: 13.5px; font-weight: 600;
+    cursor: pointer; transition: background .15s;
+  }
+  #newBtn:hover { background: var(--accent-dark); }
+  #excelBtn {
+    flex: none; padding: 9px 13px; border: 1px solid var(--line);
+    border-radius: 10px; background: var(--panel); color: var(--text);
+    font-size: 13px; cursor: pointer; transition: .15s;
+  }
+  #excelBtn:hover { border-color: var(--accent); color: var(--accent-dark); }
+
+  #convList { flex: 1; overflow-y: auto; padding: 10px; }
+  .conv {
+    display: flex; align-items: center; gap: 6px;
+    padding: 9px 10px; margin-bottom: 2px;
+    border-radius: 10px; border-left: 3px solid transparent;
+    cursor: pointer; transition: background .12s;
+  }
+  .conv:hover { background: #f1f2f6; }
+  .conv.active {
+    background: #e9f6f1; border-left-color: var(--accent);
+    color: var(--accent-dark);
+  }
+  .conv .title {
+    flex: 1; font-size: 13px; overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap;
+  }
+  .conv .del {
+    opacity: 0; flex: none; border: 0; background: none; cursor: pointer;
+    color: var(--muted); font-size: 16px; line-height: 1; padding: 0 2px;
+    transition: opacity .12s;
+  }
+  .conv:hover .del { opacity: 1; }
+  .conv .del:hover { color: #d64545; }
+  .empty { color: var(--muted); text-align: center; padding: 28px 8px; font-size: 13px; }
+
+  /* ---------------- 主区域 ---------------- */
+  #main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  #messages { flex: 1; overflow-y: auto; padding: 10px 0 24px; }
+  #messages .inner { max-width: 800px; margin: 0 auto; padding: 0 24px; }
+
+  #msgInner:empty::before {
+    content: "有什么可以帮你？";
+    display: block; text-align: center; margin-top: 26vh;
+    font-size: 21px; font-weight: 600; color: #a2a8b4;
+  }
+  #msgInner:empty::after {
+    content: "对话记录会自动保存，随时可以回来继续";
+    display: block; text-align: center; margin-top: 8px;
+    font-size: 12.5px; color: #b9bec8;
+  }
+
+  .msg { display: flex; gap: 12px; margin-bottom: 22px; }
+  .avatar {
+    width: 32px; height: 32px; border-radius: 50%; flex: none;
+    display: grid; place-items: center; font-size: 13px; font-weight: 600; color: #fff;
+  }
+  .msg.user .avatar {
+    background: linear-gradient(135deg, #7c8cf8, #5b6ee8);
+    box-shadow: 0 3px 8px rgba(99, 102, 241, .25);
+  }
+  .msg.assistant .avatar {
+    background: linear-gradient(135deg, #14b893, #0c8a6b);
+    box-shadow: 0 3px 8px rgba(16, 163, 127, .25);
+  }
+  .bubble { min-width: 0; flex: 1; }
+  .role { font-weight: 600; font-size: 12.5px; color: var(--muted); margin-bottom: 3px; }
+  .content { white-space: pre-wrap; word-break: break-word; line-height: 1.75; }
+  .content.pending::after {
+    content: "▍"; color: var(--accent); animation: blink 1s step-end infinite;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  /* 用户消息靠右，浅蓝色气泡 */
+  .msg.user { flex-direction: row-reverse; }
+  .msg.user .bubble {
+    display: flex; flex-direction: column; align-items: flex-end;
+  }
+  .msg.user .role { text-align: right; }
+  .msg.user .content {
+    background: var(--user-bubble); padding: 10px 14px; max-width: 85%;
+    border-radius: 14px 14px 4px 14px;
+  }
+  .msg.user .meta { text-align: right; }
+
+  .reasoning {
+    margin: 6px 0 8px; padding: 8px 12px;
+    border-left: 3px solid #d8dae2; border-radius: 0 8px 8px 0;
+    background: #fafafb; color: var(--muted);
+    font-size: 12.5px; white-space: pre-wrap;
+  }
+  .reasoning:empty { display: none; }
+  .meta { color: var(--muted); font-size: 11.5px; margin-top: 5px; }
+
+  /* ---------------- 进度提示 ---------------- */
+  #banner {
+    display: none; flex-direction: column;
+    max-width: 800px; width: calc(100% - 48px);
+    margin: 14px auto 0; padding: 11px 15px;
+    background: #fffaf0; border: 1px solid #f0e2b6; border-radius: 12px;
+    color: #7a5b00; font-size: 13px; box-shadow: var(--shadow);
+  }
+  #bannerBar {
+    display: none; height: 4px; margin-top: 9px;
+    background: #efe3bd; border-radius: 99px; overflow: hidden;
+  }
+  #bannerFill {
+    height: 100%; width: 0; border-radius: 99px;
+    background: linear-gradient(90deg, #14b893, var(--accent));
+    transition: width .35s ease;
+  }
+
+  /* ---------------- 输入区 ---------------- */
+  #composer { padding: 12px 24px 18px; }
+  #composer .inner { max-width: 800px; margin: 0 auto; }
+  .input-wrap {
+    display: flex; align-items: flex-end; gap: 8px;
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 16px; padding: 8px 8px 8px 16px;
+    box-shadow: var(--shadow); transition: border-color .15s, box-shadow .15s;
+  }
+  .input-wrap:focus-within {
+    border-color: rgba(16, 163, 127, .55);
+    box-shadow: 0 0 0 3px rgba(16, 163, 127, .12), var(--shadow);
+  }
+  textarea {
+    flex: 1; resize: none; border: 0; outline: none; background: transparent;
+    font: inherit; font-size: 14.5px; line-height: 1.6;
+    max-height: 168px; padding: 6px 0;
+  }
+  #sendBtn {
+    width: 38px; height: 38px; flex: none; border: 0; border-radius: 50%;
+    background: var(--accent); color: #fff; font-size: 17px; line-height: 1;
+    cursor: pointer; display: grid; place-items: center;
+    transition: background .15s, transform .1s;
+  }
+  #sendBtn:hover:not(:disabled) { background: var(--accent-dark); }
+  #sendBtn:active:not(:disabled) { transform: scale(.94); }
+  #sendBtn:disabled { opacity: .45; cursor: not-allowed; }
+  .hint {
+    margin-top: 7px; text-align: center;
+    font-size: 11.5px; color: #a8adb8;
+  }
+
+  /* 滚动条 */
+  #messages::-webkit-scrollbar, #convList::-webkit-scrollbar { width: 7px; }
+  #messages::-webkit-scrollbar-thumb, #convList::-webkit-scrollbar-thumb {
+    background: rgba(0, 0, 0, .14); border-radius: 99px;
+  }
+  #messages::-webkit-scrollbar-thumb:hover, #convList::-webkit-scrollbar-thumb:hover {
+    background: rgba(0, 0, 0, .24);
+  }
+
+  @media (max-width: 760px) {
+    #sidebar { width: 220px; }
+    .brand { font-size: 14px; }
+  }
+  @media (max-width: 620px) {
+    #sidebar { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<aside id="sidebar">
+  <header>
+    <div class="brand"><span class="logo">D</span>DeepSeek Chat</div>
+    <div class="actions">
+      <button id="newBtn">＋ 新对话</button>
+      <button id="excelBtn" title="上传 Excel，批量回答 query 列">Excel</button>
+      <input type="file" id="excelFile" accept=".xlsx" hidden>
+    </div>
+  </header>
+  <div id="convList"></div>
+</aside>
+
+<main id="main">
+  <div id="banner">
+    <span id="bannerText"></span>
+    <div id="bannerBar"><div id="bannerFill"></div></div>
+  </div>
+  <div id="messages"><div class="inner" id="msgInner"></div></div>
+  <div id="composer">
+    <div class="inner">
+      <div class="input-wrap">
+        <textarea id="input" rows="1" placeholder="给 DeepSeek 发送消息…"></textarea>
+        <button id="sendBtn" title="发送">↑</button>
+      </div>
+      <div class="hint">Enter 发送 · Shift + Enter 换行</div>
+    </div>
+  </div>
+</main>
+
+<script>
+const API = "/api";
+let currentConvId = null;
+let streaming = false;
+
+const $ = (s) => document.querySelector(s);
+const convList = $("#convList");
+const msgInner = $("#msgInner");
+const input = $("#input");
+const sendBtn = $("#sendBtn");
+
+// ---------------- 提示条 ----------------
+function showBanner(text, pct) {
+  const banner = $("#banner");
+  $("#bannerText").textContent = text;
+  const bar = $("#bannerBar");
+  if (pct === undefined) {
+    bar.style.display = "none";
+  } else {
+    bar.style.display = "block";
+    $("#bannerFill").style.width = Math.max(0, Math.min(100, pct)) + "%";
+  }
+  banner.style.display = "flex";
+}
+
+function hideBanner() {
+  $("#banner").style.display = "none";
+}
+
+// ---------------- 渲染 ----------------
+function addMessage(role, content, opts = {}) {
+  const el = document.createElement("div");
+  el.className = "msg " + role;
+  el.innerHTML = `
+    <div class="avatar">${role === "user" ? "我" : "AI"}</div>
+    <div class="bubble">
+      <div class="role">${role === "user" ? "你" : "DeepSeek"}</div>
+      ${opts.reasoning ? '<div class="reasoning"></div>' : ""}
+      <div class="content${opts.pending ? " pending" : ""}"></div>
+      <div class="meta"></div>
+    </div>`;
+  el.querySelector(".content").textContent = content;
+  msgInner.appendChild(el);
+  scrollBottom();
+  return el;
+}
+
+function scrollBottom() {
+  const box = $("#messages");
+  box.scrollTop = box.scrollHeight;
+}
+
+// ---------------- 会话列表 ----------------
+async function loadConversations() {
+  const res = await fetch(`${API}/conversations`);
+  const { items } = await res.json();
+  convList.innerHTML = "";
+  if (!items.length) {
+    convList.innerHTML = '<div class="empty">还没有对话</div>';
+    return;
+  }
+  for (const c of items) {
+    const div = document.createElement("div");
+    div.className = "conv" + (c.id === currentConvId ? " active" : "");
+    div.innerHTML = `<span class="title"></span><button class="del" title="删除">×</button>`;
+    div.querySelector(".title").textContent = c.title;
+    div.title = c.title;
+    div.onclick = () => openConversation(c.id);
+    div.querySelector(".del").onclick = async (e) => {
+      e.stopPropagation();
+      if (!confirm(`删除会话「${c.title}」？`)) return;
+      await fetch(`${API}/conversations/${c.id}`, { method: "DELETE" });
+      if (currentConvId === c.id) resetChat();
+      loadConversations();
+    };
+    convList.appendChild(div);
+  }
+}
+
+// ---------------- 打开会话 ----------------
+async function openConversation(id) {
+  if (streaming) return;
+  hideBanner();
+  currentConvId = id;
+  msgInner.innerHTML = "";
+  const res = await fetch(`${API}/conversations/${id}/messages?limit=50`);
+  if (!res.ok) { showBanner("加载消息失败"); return; }
+  const { items } = await res.json();
+  for (const m of items) {
+    addMessage(m.role, m.content, {});
+    const el = msgInner.lastElementChild;
+    if (m.usage) {
+      el.querySelector(".meta").textContent =
+        `tokens: ${m.usage.prompt_tokens ?? "-"} / ${m.usage.completion_tokens ?? "-"}`;
+    }
+  }
+  loadConversations();
+  input.focus();
+}
+
+function resetChat() {
+  if (streaming) return;
+  currentConvId = null;
+  msgInner.innerHTML = "";
+  hideBanner();
+  loadConversations();
+  input.focus();
+}
+
+// ---------------- 发送 ----------------
+async function send() {
+  const text = input.value.trim();
+  if (!text || streaming) return;
+
+  input.value = "";
+  input.style.height = "auto";
+  addMessage("user", text);
+
+  const aiEl = addMessage("assistant", "", { pending: true, reasoning: true });
+  streaming = true;
+  sendBtn.disabled = true;
+
+  try {
+    const res = await fetch(`${API}/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ conversationId: currentConvId, message: text }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || `HTTP ${res.status}`);
+    }
+    await readSSE(res, aiEl);
+  } catch (e) {
+    aiEl.querySelector(".content").classList.remove("pending");
+    aiEl.querySelector(".content").textContent += `\n[请求失败] ${e.message}`;
+  } finally {
+    streaming = false;
+    sendBtn.disabled = false;
+    aiEl.querySelector(".content").classList.remove("pending");
+    loadConversations();
+    input.focus();
+  }
+}
+
+async function readSSE(res, aiEl) {
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  const contentEl = aiEl.querySelector(".content");
+  const reasoningEl = aiEl.querySelector(".reasoning");
+  const metaEl = aiEl.querySelector(".meta");
+  let reasoningText = "";
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+
+    const parts = buffer.split("\n\n");
+    buffer = parts.pop();
+
+    for (const part of parts) {
+      const line = part.split("\n").find((l) => l.startsWith("data: "));
+      if (!line) continue;
+      let evt;
+      try { evt = JSON.parse(line.slice(6)); } catch { continue; }
+
+      if (evt.type === "meta") {
+        currentConvId = evt.conversationId;
+      } else if (evt.type === "reasoning") {
+        reasoningText += evt.text;
+        reasoningEl.textContent = reasoningText;
+        scrollBottom();
+      } else if (evt.type === "delta") {
+        contentEl.textContent += evt.text;
+        scrollBottom();
+      } else if (evt.type === "usage" && evt.usage) {
+        metaEl.textContent =
+          `tokens: ${evt.usage.prompt_tokens ?? "-"} / ${evt.usage.completion_tokens ?? "-"}`;
+      } else if (evt.type === "error") {
+        contentEl.textContent += `\n[错误] ${evt.message}`;
+      }
+    }
+  }
+}
+
+// ---------------- Excel 批量问答 ----------------
+async function uploadExcel(file) {
+  if (streaming) {
+    showBanner("请等待当前对话生成结束再上传 Excel");
+    return;
+  }
+  showBanner(`正在分析「${file.name}」...`, 0);
+
+  const fd = new FormData();
+  fd.append("file", file);
+
+  try {
+    const res = await fetch(`${API}/excel/process`, { method: "POST", body: fd });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || `HTTP ${res.status}`);
+    }
+    await readExcelSSE(res);
+  } catch (e) {
+    showBanner(`Excel 处理失败：${e.message}`);
+  }
+}
+
+async function readExcelSSE(res) {
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let total = 0;
+  let pct = 0;
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+
+    const parts = buffer.split("\n\n");
+    buffer = parts.pop();
+
+    for (const part of parts) {
+      const line = part.split("\n").find((l) => l.startsWith("data: "));
+      if (!line) continue;
+      let evt;
+      try { evt = JSON.parse(line.slice(6)); } catch { continue; }
+
+      if (evt.type === "start") {
+        total = evt.total;
+        pct = 0;
+        showBanner(`共 ${total} 个问题，开始处理（每 20 条自动保存）...`, 0);
+      } else if (evt.type === "progress") {
+        pct = total ? (evt.index / total) * 100 : 0;
+        const savedText = evt.saved ? ` ｜ 已保存 ${evt.saved} 条` : "";
+        showBanner(
+          `处理中 ${evt.index}/${evt.total} ｜ 成功 ${evt.ok}，失败 ${evt.fail}${savedText}`,
+          pct
+        );
+      } else if (evt.type === "warning") {
+        showBanner(`注意：${evt.message}`, pct);
+      } else if (evt.type === "file") {
+        const bytes = Uint8Array.from(atob(evt.data), (c) => c.charCodeAt(0));
+        const blob = new Blob([bytes], {
+          type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = evt.filename;
+        a.click();
+        URL.revokeObjectURL(url);
+      } else if (evt.type === "done") {
+        showBanner(
+          `完成：共 ${total} 条，成功 ${evt.ok}，失败 ${evt.fail}；` +
+          `已保存至 output/${evt.file}`,
+          100
+        );
+      }
+    }
+  }
+}
+
+// ---------------- 事件绑定 ----------------
+sendBtn.onclick = send;
+input.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    send();
+  }
+});
+input.addEventListener("input", () => {
+  input.style.height = "auto";
+  input.style.height = Math.min(input.scrollHeight, 168) + "px";
+});
+$("#newBtn").onclick = resetChat;
+$("#excelBtn").onclick = () => $("#excelFile").click();
+$("#excelFile").onchange = async (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (file) await uploadExcel(file);
+};
+
+// 启动
+loadConversations().catch(() => showBanner("无法连接后端，请确认服务已启动"));
+input.focus();
+</script>
+</body>
+</html>
