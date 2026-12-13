@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#5b5bf5" />
+    <title>Filely · FastAPI 文件上传</title>
+    <meta
+      name="description"
+      content="FastAPI 文件上传示例的交互页面：拖拽上传、搜索筛选、在线修改描述与下载。"
+    />
+    <link rel="stylesheet" href="/static/styles.css" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235b5bf5' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4'/%3E%3Cpolyline points='17 8 12 3 7 8'/%3E%3Cline x1='12' y1='3' x2='12' y2='15'/%3E%3C/svg%3E"
+    />
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/" aria-label="Filely 首页">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="17 8 12 3 7 8" />
+            <line x1="12" y1="3" x2="12" y2="15" />
+          </svg>
+        </span>
+        <span>
+          <strong>Filely</strong>
+          <small>FastAPI File Upload</small>
+        </span>
+      </a>
+      <nav class="header-links" aria-label="相关链接">
+        <a href="/docs" target="_blank" rel="noopener">Swagger UI</a>
+        <a href="/redoc" target="_blank" rel="noopener">ReDoc</a>
+        <a href="/api/v1/health" target="_blank" rel="noopener">健康检查</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero">
+        <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>SQLite 存储 · 多进程共享</span>
+        <h1>上传、整理、下载<br /><span class="gradient-text">一个页面搞定</span></h1>
+        <p class="lead">
+          拖拽文件即可上传，支持搜索、按类型筛选、在线补充描述。
+          背后是 FastAPI 的 <code>POST /api/v1/files</code> 接口。
+        </p>
+
+        <div class="hero-actions">
+          <button type="button" class="btn btn-primary btn-lg" data-open-upload>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="17 8 12 3 7 8" />
+              <line x1="12" y1="3" x2="12" y2="15" />
+            </svg>
+            上传文件
+          </button>
+          <a class="btn btn-ghost btn-lg" href="/docs" target="_blank" rel="noopener">查看 API 文档</a>
+        </div>
+
+        <div class="stats" aria-live="polite">
+          <div class="stat">
+            <span class="stat-value" id="stat-count">—</span>
+            <span class="stat-label">匹配文件</span>
+          </div>
+          <div class="stat">
+            <span class="stat-value" id="stat-size">—</span>
+            <span class="stat-label">总大小</span>
+          </div>
+          <div class="stat">
+            <span class="stat-value" id="stat-recent">—</span>
+            <span class="stat-label">页码</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="library" aria-labelledby="library-title">
+        <div class="library-head">
+          <h2 class="library-title" id="library-title">
+            文件库 <span class="badge" id="count-badge">0</span>
+          </h2>
+          <div class="toolbar">
+            <div class="search">
+              <span class="search-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="11" cy="11" r="8" />
+                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                </svg>
+              </span>
+              <input
+                id="search-input"
+                type="search"
+                placeholder="搜索文件名或描述…"
+                autocomplete="off"
+                aria-label="搜索文件名或描述"
+              />
+              <button type="button" id="search-clear" class="search-clear" hidden aria-label="清空搜索">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </button>
+            </div>
+            <div class="filters" id="filters" role="group" aria-label="按文件类型筛选">
+              <button type="button" class="chip is-active" data-filter="">全部</button>
+              <button type="button" class="chip" data-filter="image/">图片</button>
+              <button type="button" class="chip" data-filter="text/">文本</button>
+              <button type="button" class="chip" data-filter="pdf">PDF</button>
+              <button type="button" class="chip" data-filter="audio/">音频</button>
+              <button type="button" class="chip" data-filter="video/">视频</button>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" data-open-upload>上传</button>
+          </div>
+        </div>
+
+        <div id="file-grid" class="file-grid" aria-live="polite"></div>
+
+        <div id="pagination" class="pagination" hidden>
+          <button type="button" id="prev-page" class="btn btn-ghost">上一页</button>
+          <span id="page-info" class="page-info">1 / 1</span>
+          <button type="button" id="next-page" class="btn btn-ghost">下一页</button>
+        </div>
+
+        <div id="empty-state" class="empty" hidden>
+          <span class="empty-art" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="22 12 16 12 14 15 10 15 8 12 2 12" />
+              <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" />
+            </svg>
+          </span>
+          <h3>文件库还是空的</h3>
+          <p>拖一个文件到上传窗口，几秒钟就能看到它出现在这里。</p>
+          <button type="button" id="empty-upload" class="btn btn-primary" data-open-upload>上传第一个文件</button>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      Filely · FastAPI 文件上传示例 ·
+      <a href="/docs" target="_blank" rel="noopener">API 文档</a> ·
+      数据保存在 SQLite（files.db）中，多进程共享
+    </footer>
+
+    <div id="toasts" class="toasts" aria-live="polite" aria-atomic="false"></div>
+
+    <!-- 上传弹窗 -->
+    <dialog id="upload-dialog" class="dialog dialog-upload" aria-labelledby="upload-title">
+      <form id="upload-form" class="dialog-body" novalidate>
+        <div class="dialog-head">
+          <div>
+            <h3 id="upload-title">上传文件</h3>
+            <p>单个文件最大 5 MiB，支持任意类型</p>
+          </div>
+          <button type="button" class="icon-btn" data-close aria-label="关闭">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+
+        <div
+          id="dropzone"
+          class="dropzone"
+          role="button"
+          tabindex="0"
+          aria-label="点击选择文件，或把文件拖拽到这里"
+        >
+          <span class="dropzone-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="17 8 12 3 7 8" />
+              <line x1="12" y1="3" x2="12" y2="15" />
+            </svg>
+          </span>
+          <p class="dropzone-title">拖拽文件到这里，或 <span>点击选择</span></p>
+          <p class="dropzone-hint">文件会保存在服务端 SQLite 数据库中</p>
+          <input id="file-input" type="file" hidden />
+        </div>
+
+        <div id="file-preview" class="file-preview" hidden>
+          <div id="preview-icon" class="file-icon tone-slate"></div>
+          <div class="file-preview-text">
+            <strong id="preview-name"></strong>
+            <span id="preview-size" class="muted"></span>
+          </div>
+          <button type="button" id="remove-file" class="icon-btn" aria-label="移除已选文件">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="field">
+          <div class="field-head">
+            <label for="description">描述 <span class="optional">可选</span></label>
+            <span class="field-meta"><span id="char-count">0</span>/500</span>
+          </div>
+          <textarea
+            id="description"
+            class="textarea"
+            maxlength="500"
+            rows="2"
+            placeholder="例如：项目周报、设计稿终版、会议录音……"
+          ></textarea>
+        </div>
+
+        <div class="upload-footer">
+          <button type="submit" id="upload-btn" class="btn btn-primary" disabled>
+            上传文件
+          </button>
+          <button type="button" class="btn btn-ghost" data-close>取消</button>
+          <div id="progress-wrap" class="progress-wrap" hidden>
+            <div class="progress-bar" role="progressbar" aria-label="上传进度">
+              <span id="progress-fill"></span>
+            </div>
+            <span id="progress-label" class="progress-label">0%</span>
+          </div>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- 修改描述弹窗 -->
+    <dialog id="edit-dialog" class="dialog" aria-labelledby="edit-title">
+      <div class="dialog-body">
+        <div class="dialog-head">
+          <div>
+            <h3 id="edit-title">修改描述</h3>
+            <p id="edit-filename"></p>
+          </div>
+          <button type="button" class="icon-btn" data-close aria-label="关闭">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+        <label class="field-head" for="edit-description">描述</label>
+        <textarea id="edit-description" class="textarea" maxlength="500" rows="4"></textarea>
+        <div class="field-head" style="margin-top: 6px">
+          <span></span>
+          <span class="field-meta"><span id="edit-count">0</span>/500</span>
+        </div>
+        <div class="dialog-actions">
+          <button type="button" class="btn btn-ghost" data-close>取消</button>
+          <button type="button" class="btn btn-primary" id="edit-save">保存修改</button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- 删除确认弹窗 -->
+    <dialog id="confirm-dialog" class="dialog dialog-sm" aria-labelledby="confirm-title">
+      <div class="dialog-body">
+        <div class="confirm-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="3 6 5 6 21 6" />
+            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+          </svg>
+        </div>
+        <h3 id="confirm-title">删除这个文件？</h3>
+        <p>
+          文件 <strong id="confirm-filename"></strong> 及其内容将被彻底移除，
+          此操作无法撤销。
+        </p>
+        <div class="dialog-actions">
+          <button type="button" class="btn btn-ghost" data-close>取消</button>
+          <button type="button" class="btn btn-danger" id="confirm-delete">删除文件</button>
+        </div>
+      </div>
+    </dialog>
+
+    <script src="/static/app.js" defer></script>
+  </body>
+</html>
